@@ -1,5 +1,20 @@
 # paranoia Changelog
 
+## 3.1.0 - November 7, 2025
+
+- [#580](https://github.com/rubysherpas/paranoia/issues/580) Support Rails 8.0 and 8.1
+- Update activerecord dependency to `'>= 7', '< 8.2'`
+- Update minimum Ruby version to 3.1
+- Drop support for Rails 6.x
+- Drop support for Ruby 2.7 and 3.0
+- Add Rails 8.0 and 8.1 to CI test matrix
+
+## 3.0.1 - January 19, 2025
+
+- [#566](https://github.com/rubysherpas/paranoia/pull/566) Handle #delete_all
+- [#559](https://github.com/rubysherpas/paranoia/pull/559) Trigger an after_commit callback when restoring a record
+- [#567](https://github.com/rubysherpas/paranoia/pull/567) Fix typo in newly added readme
+
 ## 3.0.0 - August 13, 2024
 
 _Tagged as 3.0 as Ruby + Rails version constraints have been modernised._
