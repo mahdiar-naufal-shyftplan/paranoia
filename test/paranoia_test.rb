@@ -1419,22 +1419,72 @@ class ParanoiaTest < test_framework
     assert_equal 2, employer.jobs.with_deleted.count
   end
 
-  def test_upsert_all_on_soft_deleted_record
+  def test_upsert_all_does_not_restore_soft_deleted_records
     e1 = Employer.create(name: "e1")
     e2 = Employer.create(name: "e2", deleted_at: Time.current)
-    assert_nil e1.deleted_at
-    assert e2.deleted_at != nil
-    
+
     Employer.upsert_all([
       { id: e1.id, name: "new_e1" },
       { id: e2.id, name: "new_e2" }
     ])
 
-    assert e1.reload.name == "new_e1"
-    assert e2.reload.name == "new_e2"
+    assert_equal "new_e1", e1.reload.name
+    assert_equal "new_e2", e2.reload.name
+    assert_nil e1.deleted_at
+    refute_nil e2.deleted_at
+  end
 
-    assert_nil e1.reload.deleted_at
-    assert e2.reload.deleted_at != nil
+  def test_upsert_all_inserts_new_records_as_not_deleted
+    Employer.upsert_all([{ name: "new_employer" }])
+
+    employer = Employer.find_by(name: "new_employer")
+    refute_nil employer
+    refute employer.paranoia_destroyed?
+  end
+
+  def test_upsert_all_with_custom_sentinel_value
+    existing = CustomSentinelModel.create!
+    existing.destroy
+    deleted_at = existing.reload.deleted_at
+
+    CustomSentinelModel.upsert_all([{ id: existing.id }, { id: existing.id + 1 }])
+
+    assert_equal deleted_at, existing.reload.deleted_at
+    refute CustomSentinelModel.exists?(existing.id)
+    assert CustomSentinelModel.exists?(existing.id + 1)
+  end
+
+  def test_upsert_all_with_explicit_paranoia_column_updates_it
+    employer = Employer.create(name: "e1", deleted_at: Time.current)
+
+    Employer.upsert_all([{ id: employer.id, name: "e1", deleted_at: nil }])
+
+    assert_nil employer.reload.deleted_at
+  end
+
+  def test_upsert_all_with_update_only_including_paranoia_column
+    employer = Employer.create(name: "e1", deleted_at: Time.current)
+
+    Employer.upsert_all([{ id: employer.id, name: "new_e1" }], update_only: [:name, :deleted_at])
+
+    assert_equal "new_e1", employer.reload.name
+    assert_nil employer.deleted_at
+  end
+
+  def test_upsert_all_with_scope_without_paranoia_column
+    employer = Employer.create(name: "e1", deleted_at: Time.current)
+
+    Employer.with_deleted.upsert_all([{ id: employer.id, name: "new_e1" }])
+
+    assert_equal "new_e1", employer.reload.name
+    refute_nil employer.deleted_at
+  end
+
+  def test_insert_all_and_upsert_all_on_non_paranoid_model
+    NonParanoidModel.insert_all([{ id: 1, parent_model_id: 1 }])
+    NonParanoidModel.upsert_all([{ id: 1, parent_model_id: 2 }, { id: 2, parent_model_id: 3 }])
+
+    assert_equal [[1, 2], [2, 3]], NonParanoidModel.order(:id).pluck(:id, :parent_model_id)
   end
 
   private

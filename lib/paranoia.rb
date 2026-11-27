@@ -64,20 +64,26 @@ module Paranoia
     def timestamp_attributes_with_current_time
       timestamp_attributes_for_update_in_model.each_with_object({}) { |attr,hash| hash[attr] = current_time_from_proper_timezone }
     end
+  end
 
-    def upsert_all(attributes, returning: nil, unique_by: nil)
-      return super unless ActiveRecord::VERSION::STRING >= "7.0"
+  module InsertAll
+    def updatable_columns
+      columns = super
+      return columns unless paranoia_column_only_from_scope?
 
-      insert_all = ActiveRecord::InsertAll.new(
-        self,
-        attributes,
-        on_duplicate: :update,
-        returning: returning,
-        unique_by: unique_by
-      )
-      insert_all.keys_including_timestamps.delete paranoia_column
-      insert_all.updatable_columns.delete paranoia_column
-      insert_all.execute
+      columns - [model.paranoia_column.to_s]
+    end
+
+    private
+
+    def paranoia_column_only_from_scope?
+      return false if update_only.present?
+      return false unless model.respond_to?(:paranoia_column)
+
+      first_insert = inserts.first
+      return false if first_insert.nil?
+
+      first_insert.keys.none? { |key| key.to_s == model.paranoia_column.to_s }
     end
   end
 
@@ -318,6 +324,8 @@ module Paranoia::Relation
 end
 
 ActiveSupport.on_load(:active_record) do
+  ActiveRecord::InsertAll.prepend(Paranoia::InsertAll)
+
   class ActiveRecord::Base
     def self.acts_as_paranoid(options={})
       if included_modules.include?(Paranoia)
@@ -401,17 +409,6 @@ ActiveSupport.on_load(:active_record) do
 
     def deletion_time
       paranoia_column_value.acts_like?(:time) ? paranoia_column_value : deleted_at
-    end
-  end
-
-  class ActiveRecord::InsertAll
-    private
-    if ActiveRecord::VERSION::STRING >= "7.0"
-      def verify_attributes(attributes)
-        if keys_including_timestamps != attributes.keys.excluding(model.paranoia_column).to_set
-          raise ArgumentError, "All objects being inserted must have the same keys"
-        end
-      end
     end
   end
 end
